@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="思考10分">
+  <meta name="theme-color" content="#0b1020">
+  <title>思考10分</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; background: #0b1020; color: #eef2ff;
+      font-family: -apple-system, 'Hiragino Sans', 'Yu Gothic', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      padding: calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px);
+    }
+    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .top { display: flex; justify-content: space-between; align-items: center; }
+    .title { font-size: 18px; font-weight: 800; }
+    .fire { font-size: 16px; font-weight: 800; color: #fb923c; }
+    .card { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 18px; }
+    .kind { font-size: 12px; color: #a5b4fc; font-weight: 700; margin-bottom: 8px; }
+    .topic { font-size: 20px; font-weight: 700; line-height: 1.5; }
+    .muted { color: rgba(238,242,255,.55); font-size: 13px; line-height: 1.6; }
+    .btn { width: 100%; padding: 16px; border: none; border-radius: 14px; font-size: 17px; font-weight: 800; color: #fff;
+           background: linear-gradient(130deg, #6366f1, #ec4899); cursor: pointer; }
+    .btn:disabled { opacity: .5; }
+    .ghost { background: none; border: 1px solid rgba(255,255,255,.15); color: #eef2ff; font-size: 14px; font-weight: 600; padding: 12px; }
+    .link { background: none; border: none; color: rgba(238,242,255,.5); font-size: 13px; text-decoration: underline; cursor: pointer; }
+    .timer { font-size: 72px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 2px; }
+    textarea, input { width: 100%; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 12px;
+                      color: #eef2ff; font-size: 16px; padding: 12px; font-family: inherit; }
+    textarea { min-height: 240px; line-height: 1.6; resize: vertical; }
+    .answer { white-space: pre-wrap; line-height: 1.7; font-size: 15px; }
+    .err { color: #fca5a5; font-size: 14px; line-height: 1.6; }
+    .center { text-align: center; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/htm/3.1.1/htm.umd.js"></script>
+<script>
+const html = htm.bind(React.createElement);
+const { useState, useEffect } = React;
+const TEN_MIN = 10 * 60 * 1000;
+const LS = { url: 'tk_gas_url', end: 'tk_timer_end', draft: 'tk_draft' }; // スマホの中だけに保存
+
+// GAS とのやりとり（neoread と同じく text/plain で送る）
+async function api(body) {
+  const url = localStorage.getItem(LS.url);
+  if (!url) throw new Error('設定で GAS の URL を入れてください');
+  const opt = body
+    ? { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), redirect: 'follow' }
+    : { redirect: 'follow' };
+  let j;
+  try { j = await (await fetch(url, opt)).json(); }
+  catch (e) { throw new Error('通信に失敗しました。電波か URL を確かめてください'); }
+  if (!j.success) throw new Error(j.error || '失敗しました');
+  return j;
+}
+
+function App() {
+  const [st, setSt] = useState(null);          // GAS から来た今日の状態
+  const [view, setView] = useState('loading'); // loading / home / timer / write / done / settings / error
+  const [err, setErr] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const [draft, setDraft] = useState(localStorage.getItem(LS.draft) || '');
+  const [busy, setBusy] = useState(false);
+  const [urlInp, setUrlInp] = useState(localStorage.getItem(LS.url) || '');
+
+  const load = () => {
+    setErr(''); setView('loading');
+    api().then(s => {
+      setSt(s);
+      const end = Number(localStorage.getItem(LS.end)) || 0; // タイマー途中で閉じても続きから
+      setView(s.done && !end ? 'done' : !end ? 'home' : Date.now() < end ? 'timer' : 'write');
+    }).catch(e => { setErr(e.message); setView(localStorage.getItem(LS.url) ? 'error' : 'settings'); });
+  };
+  useEffect(load, []);
+
+  // タイマーを1秒ごとに進め、0になったら回答画面へ
+  useEffect(() => {
+    if (view !== 'timer') return;
+    const id = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= Number(localStorage.getItem(LS.end))) {
+        setView('write');
+        if (navigator.vibrate) navigator.vibrate(500);
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [view]);
+
+  const start = () => { localStorage.setItem(LS.end, String(Date.now() + TEN_MIN)); setNow(Date.now()); setView('timer'); };
+  const stop = () => { localStorage.removeItem(LS.end); setView(st && st.done ? 'done' : 'home'); };
+  const edit = v => { setDraft(v); localStorage.setItem(LS.draft, v); }; // 書きかけを失わない
+  const rewrite = () => { edit(st.answer); localStorage.setItem(LS.end, '1'); setView('write'); };
+
+  const submit = () => {
+    if (!draft.trim()) { setErr('回答を書いてください（30点でOK）'); return; }
+    setBusy(true); setErr('');
+    api({ action: 'submit', topicNo: st.topic.no, answer: draft })
+      .then(s => { setSt(s); localStorage.removeItem(LS.end); edit(''); setView('done'); })
+      .catch(e => setErr(e.message + '（書いた内容は残っています）'))
+      .finally(() => setBusy(false));
+  };
+
+  const saveUrl = () => { localStorage.setItem(LS.url, urlInp.trim()); load(); };
+
+  const left = Math.max(0, Number(localStorage.getItem(LS.end)) - now);
+  const mmss = String(Math.floor(left / 60000)).padStart(2, '0') + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
+
+  const Topic = () => st && html`
+    <div className="card">
+      <div className="kind">${st.topic.kind || 'お題'} ・ No.${st.topic.no}</div>
+      <div className="topic">${st.topic.text}</div>
+    </div>`;
+
+  return html`
+    <div className="wrap">
+      <div className="top">
+        <div className="title">🧠 思考10分</div>
+        ${st && html`<div className="fire">🔥 ${st.streak}日連続</div>`}
+      </div>
+
+      ${view === 'loading' && html`<p className="muted center">読み込み中…</p>`}
+
+      ${view === 'home' && html`
+        <${Topic} />
+        <button className="btn" onClick=${start}>考え始める（10分）</button>
+        <p className="muted center">タイマー中はスマホを伏せて、頭の中だけで考える</p>`}
+
+      ${view === 'timer' && html`
+        <${Topic} />
+        <div className="timer">${mmss}</div>
+        <p className="muted center">スマホを伏せて考えよう。終わると回答画面になります</p>
+        <button className="link" onClick=${stop}>やめる</button>`}
+
+      ${view === 'write' && html`
+        <${Topic} />
+        <textarea value=${draft} onInput=${e => edit(e.target.value)}
+          placeholder="考えたことを書く（音声入力でもOK）。人の名前・会社名・細かい金額は書かない"></textarea>
+        ${err && html`<p className="err">${err}</p>`}
+        <button className="btn" disabled=${busy} onClick=${submit}>${busy ? '送信中…' : '提出する'}</button>
+        <button className="link" onClick=${stop}>やめる</button>`}
+
+      ${view === 'done' && html`
+        <${Topic} />
+        <div className="card">
+          <div className="kind">✅ 今日は提出しました</div>
+          <div className="answer">${st.answer}</div>
+        </div>
+        <p className="muted center">次のお題は明日0時に出ます</p>
+        <button className="btn ghost" onClick=${rewrite}>書き直す</button>`}
+
+      ${view === 'error' && html`
+        <p className="err">${err}</p>
+        <button className="btn ghost" onClick=${load}>もう一度読み込む</button>`}
+
+      ${view === 'settings' && html`
+        <div className="card">
+          <div className="kind">設定</div>
+          <p className="muted" style=${{ marginBottom: '10px' }}>GAS のウェブアプリの URL を貼る（このスマホの中だけに保存）</p>
+          <input value=${urlInp} onInput=${e => setUrlInp(e.target.value)} placeholder="https://script.google.com/macros/s/..." />
+        </div>
+        ${err && html`<p className="err">${err}</p>`}
+        <button className="btn" onClick=${saveUrl}>保存して読み込む</button>`}
+
+      ${view !== 'settings' && view !== 'loading' && html`
+        <button className="link" onClick=${() => { setErr(''); setView('settings'); }}>⚙️ 設定</button>`}
+    </div>`;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+</script>
+</body>
+</html>
