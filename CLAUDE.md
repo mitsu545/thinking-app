@@ -22,8 +22,9 @@
 
 ## このプロジェクト固有
 - 作業を始める前に `docs/handoff.md` を読む（今の状態・決まっていること・次の作業）
+- アプリ名：思考シネマ（旧名：思考10分）。考える時間は5分
 - 技術スタック：`index.html` 1枚（React 18 と htm を CDN から読み込む。ビルドなし）＋ GAS（`gas/`）＋ Google スプシ
 - 起動：`index.html` をブラウザで開く。GAS は script.google.com に手で貼ってデプロイする
 - 公開先：GitHub Pages（`main` / root）
-- 実行環境：iPhone の Safari（ホーム画面に追加して使う）
-- このリポジトリは **public**。スプシの ID・GAS の URL・API キー・個人の目標や回答の中身はコミットしない
+- 実行環境：iPhone の Safari（ホーム画面に追加して使う）。iPhone の Safari では振動（navigator.vibrate）は使えない。5分の合図は iPhone のショートカット（タイマー）で鳴らす
+- このリポジトリは **public**。スプシの ID・GAS の URL・API キー（GEMINI_API_KEY）・個人の目標や回答の中身はコミットしない

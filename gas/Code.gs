@@ -1,10 +1,12 @@
 // ══════════════════════════════════════════════════════
-//  思考10分 — GAS Web App（v1：FBなし）
-//  GET            : 今日のお題・連続日数・今日の回答を返す
-//  POST submit    : 回答を「思考_ログ」に保存 → お題を使用済に → 統合の思考_1or0 = 1
+//  思考シネマ — GAS Web App
+//  GET            : 今日のお題・連続日数・今日の回答・AIのFBを返す
+//  POST submit    : 回答を「思考_ログ」に保存 → お題を使用済に → 統合の思考_1or0 = 1 → AIのFB
 // ══════════════════════════════════════════════════════
 //  セットアップは README.md の手順を見る
-//  スクリプト プロパティ：SPREADSHEET_ID（生活ログのスプシのID）
+//  スクリプト プロパティ：
+//    SPREADSHEET_ID（必須）生活ログのスプシのID
+//    GEMINI_API_KEY / GEMINI_MODEL（任意）両方あるときだけ FB を作る。なければ FB なしで動く
 // ══════════════════════════════════════════════════════
 
 var TZ = 'Asia/Tokyo';
@@ -33,15 +35,20 @@ function setup() {
 }
 
 function doGet() {
-  try { return json_(withLock_(state_)); }
-  catch (err) { return json_({ success: false, error: err.message }); }
+  try {
+    var s = withLock_(state_);
+    if (s.done && s.fbState !== '済' && fbReady_()) { fbToday_(); s = withLock_(state_); } // 失敗していたら、開いたときに頼み直す
+    return json_(s);
+  } catch (err) { return json_({ success: false, error: err.message }); }
 }
 
 function doPost(e) {
   try {
     var b = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (b.action !== 'submit') throw new Error('不明な操作です');
-    return json_(withLock_(function () { return submit_(b); }));
+    var s = withLock_(function () { return submit_(b); });
+    if (fbReady_()) { fbToday_(); s = withLock_(state_); } // 記録を保存してから FB（失敗しても記録は残る）
+    return json_(s);
   } catch (err) {
     return json_({ success: false, error: err.message });
   }
@@ -57,10 +64,10 @@ function submit_(b) {
 
   var log = ss.getSheetByName(T_LOG);
   var time = Utilities.formatDate(new Date(), TZ, 'HH:mm:ss');
-  var row = [d, time, topic.no, topic.text, answer];
+  var row = [d, time, topic.no, topic.text, answer, '', '', '']; // FB は書き直しのたびに作り直す
   var r = logRows_(ss).filter(function (x) { return x.date === d; })[0];
-  if (r) log.getRange(r.row, 1, 1, 5).setValues([row]); // 同じ日は上書き
-  else log.appendRow(row.concat(['', '', '']));
+  if (r) log.getRange(r.row, 1, 1, 8).setValues([row]); // 同じ日は上書き
+  else log.appendRow(row);
 
   var t = ss.getSheetByName(T_TOPIC);
   t.getRange(topic.row, 4, 1, 2).setValues([['使用済', d]]);
@@ -84,6 +91,8 @@ function state_() {
     topic: { no: topic.no, text: topic.text, kind: topic.kind },
     done: !!mine,
     answer: mine ? mine.answer : '',
+    fb: mine ? mine.fb : '',
+    fbState: !mine ? '' : fbReady_() ? mine.fbState : '未設定', // 済／失敗／''（まだ）／未設定（鍵なし）
     streak: streak_(logs.map(function (x) { return x.date; }), d)
   };
 }
@@ -119,8 +128,9 @@ function logRows_(ss) {
   if (!l) throw new Error('「' + T_LOG + '」タブがありません。setup を実行してください');
   var n = l.getLastRow();
   if (n < 2) return [];
-  return l.getRange(2, 1, n - 1, 5).getValues().map(function (v, i) {
-    return { row: i + 2, date: ymd_(v[0]), no: Number(v[2]), topic: String(v[3]), answer: String(v[4]) };
+  return l.getRange(2, 1, n - 1, 8).getValues().map(function (v, i) {
+    return { row: i + 2, date: ymd_(v[0]), no: Number(v[2]), topic: String(v[3]), answer: String(v[4]),
+             fb: String(v[5]), fbState: String(v[7]) };
   });
 }
 
@@ -136,6 +146,70 @@ function markIntegrated_(ss, d) {
     if (ymd_(dates[i][0]) === d) { s.getRange(i + 2, c + 1).setValue(1); return true; }
   }
   return false;
+}
+
+// ── AIのFB（Gemini）──
+// 6つのものさしで 3行（よかった点／改善点／次の問い）。正解は書かない
+var RULERS = [
+  '① はっきり：結論を一文で言えているか',
+  '② すじ道：理由から結論まで、話が飛んでいないか',
+  '③ 深さ：表面で止まらず「なぜ」を2回以上重ねたか',
+  '④ 広さ：反対の立場や、ほかの人の目線を考えたか',
+  '⑤ 前提：当たり前だと思っていることを疑ったか',
+  '⑥ 具体：自分の体験・数字・たとえがあるか'
+];
+
+function fbReady_() {
+  var p = PropertiesService.getScriptProperties();
+  return !!(p.getProperty('GEMINI_API_KEY') && p.getProperty('GEMINI_MODEL'));
+}
+
+// 今日の行に FB を書く。失敗したら FB状態=失敗（次に開いたときに頼み直す）
+function fbToday_() {
+  var ss = ss_(), d = today_(), logs = logRows_(ss);
+  var r = logs.filter(function (x) { return x.date === d; })[0];
+  if (!r) return;
+  var past = logs.filter(function (x) { return x.date < d && x.fbState === '済'; }).slice(-3)
+                 .map(function (x) { return x.fb; });
+  var now = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss');
+  var range = ss.getSheetByName(T_LOG).getRange(r.row, 6, 1, 3);
+  try { range.setValues([[gemini_(fbPrompt_(r, past)), now, '済']]); }
+  catch (err) { Logger.log('FB失敗：' + err.message); range.setValues([['', now, '失敗']]); }
+}
+
+function fbPrompt_(r, past) {
+  return [
+    'あなたは思考力を鍛えるコーチです。次の「お題」と「回答」にフィードバックを書いてください。',
+    '回答は紙のメモを音声入力したもので、誤字や話し言葉が混じります。言葉づかいではなく、考えの中身だけを見てください。',
+    '', '【6つのものさし】'].concat(RULERS).concat([
+    '', '【ルール】',
+    '- ちょうど3行。各行60字以内。前置き・見出し・記号の飾りは書かない',
+    '- 1行目「よかった点［ものさし］：…」できていたものさしを1つ名指しする',
+    '- 2行目「改善点［ものさし］：…」1つだけ。どうすればよいかを一言で',
+    '- 3行目「次の問い［ものさし］：…」2行目のものさしを鍛える問いを1つ',
+    '- ［ものさし］には「③深さ」のように番号と名前を入れる',
+    '- 正解や模範解答は書かない。回答を書き直さない。褒めすぎず率直に',
+    '- 直近のFBと同じものさしの改善点が続いているなら、2行目の最後に「（くせ）」と付ける',
+    '', '【直近のFB】', past.length ? past.join('\n---\n') : 'なし',
+    '', '【お題】', r.topic, '', '【回答】', r.answer
+  ]).join('\n');
+}
+
+function gemini_(prompt) {
+  var p = PropertiesService.getScriptProperties();
+  var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+            encodeURIComponent(p.getProperty('GEMINI_MODEL')) + ':generateContent';
+  var res = UrlFetchApp.fetch(url, {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-goog-api-key': p.getProperty('GEMINI_API_KEY') }, // 鍵はプロパティだけ。URL に入れない
+    payload: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+  });
+  var code = res.getResponseCode();
+  if (code !== 200) throw new Error('Gemini が ' + code + ' を返しました');
+  var j = JSON.parse(res.getContentText());
+  var text = (((((j.candidates || [])[0] || {}).content || {}).parts || [])[0] || {}).text;
+  if (!text) throw new Error('Gemini の答えが空です');
+  return String(text).trim();
 }
 
 // 連続日数：今日（まだなら昨日）からさかのぼって、途切れるまで数える（neoread の calcStreak を元にした）
