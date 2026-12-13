@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="思考シネマ">
+  <meta name="theme-color" content="#07040f">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" href="icon.png">
+  <title>思考シネマ</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh; background: #07040f; color: #fff;
+      font-family: -apple-system, 'Hiragino Maru Gothic ProN', 'Hiragino Sans', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 20px);
+    }
+    .wrap { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .top { display: flex; justify-content: space-between; align-items: center; }
+    .logo { font-size: 18px; font-weight: 900; text-shadow: 0 0 8px #ff4fd8, 0 0 18px #ff4fd8; }
+    .chip { font-size: 12px; font-weight: 700; color: #ffe66b; border: 1px solid #ffe66b; border-radius: 999px; padding: 4px 10px; box-shadow: 0 0 8px rgba(255,230,107,.5); }
+    .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .step { display: flex; flex-direction: column; gap: 4px; align-items: center; font-size: 11px; font-weight: 700; color: #8a80b0; }
+    .step i { width: 100%; height: 4px; border-radius: 2px; background: #3a2d66; }
+    .step.done { color: #a8e9ee; } .step.done i { background: #7df9ff; }
+    .step.on { color: #fff; } .step.on i { background: #ff4fd8; box-shadow: 0 0 8px #ff4fd8; }
+    .stage { display: flex; gap: 8px; }
+    .curtain { flex: none; width: 24px; background: #b3123c; background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.3) 0 3px, transparent 3px 9px); }
+    .curtain.l { border-radius: 0 0 18px 0; } .curtain.r { border-radius: 0 0 0 18px; }
+    .screen { flex: 1; background: #f4f0ff; color: #12071f; border-radius: 6px; padding: 18px 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; box-shadow: 0 0 40px rgba(244,240,255,.5); }
+    .tag { font-size: 11px; font-weight: 900; letter-spacing: .18em; color: #c0267f; }
+    .q { font-family: 'Hiragino Mincho ProN', serif; font-size: 21px; font-weight: 800; line-height: 1.55; }
+    .qs { font-size: 12px; font-weight: 700; color: #5a4a6e; line-height: 1.6; }
+    .big { font-size: 56px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .beam { height: 36px; margin: -10px 40px -16px; background: linear-gradient(0deg, rgba(125,249,255,.22), transparent); clip-path: polygon(0 0, 100% 0, 60% 100%, 40% 100%); }
+    .muted { color: #a8a3c7; font-size: 12px; line-height: 1.7; text-align: center; }
+    .box { border: 1.5px solid #3a2d66; background: #120a24; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+    .box.y { border-color: #ffe66b; box-shadow: 0 0 10px rgba(255,230,107,.35); }
+    .box.c { border-color: #7df9ff; box-shadow: 0 0 10px rgba(125,249,255,.3); }
+    .box.p { border: 1.5px dashed #ff4fd8; box-shadow: 0 0 12px rgba(255,79,216,.25); }
+    .lbl { font-size: 13px; font-weight: 900; color: #7df9ff; }
+    .btn { width: 100%; height: 60px; border: none; border-radius: 999px; font-size: 18px; font-weight: 900; color: #12071f; background: #ff4fd8; box-shadow: 0 0 20px #ff4fd8; cursor: pointer; font-family: inherit; }
+    .btn.c { background: #7df9ff; box-shadow: 0 0 20px #7df9ff; }
+    .btn.ghost { height: 50px; background: none; color: #fff; border: 1.5px solid #fff; box-shadow: none; font-size: 15px; }
+    .btn:disabled { opacity: .5; }
+    .link { background: none; border: none; color: #a8a3c7; font-size: 13px; text-decoration: underline; padding: 10px; cursor: pointer; font-family: inherit; }
+    textarea, input { width: 100%; background: #120a24; color: #fff; border: 1.5px solid #3a2d66; border-radius: 12px; font-size: 16px; padding: 12px; font-family: inherit; }
+    textarea { min-height: 220px; line-height: 1.7; resize: vertical; }
+    .answer { white-space: pre-wrap; line-height: 1.75; font-size: 14px; color: #e6e1f5; }
+    .fb { background: #f4f0ff; color: #12071f; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 0 30px rgba(244,240,255,.35); }
+    .fb h2 { font-size: 17px; font-weight: 900; border-bottom: 2px solid #12071f; padding-bottom: 8px; }
+    .fbrow { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.6; }
+    .fbhead { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 900; }
+    .pill { font-size: 11px; border-radius: 999px; padding: 2px 8px; }
+    .bar { height: 10px; border-radius: 5px; background: #2a1d45; }
+    .err { color: #ffb3c1; font-size: 14px; line-height: 1.6; }
+    .y { color: #ffe66b; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/htm/3.1.1/htm.umd.js"></script>
+<script>
+const html = htm.bind(React.createElement);
+const { useState, useEffect } = React;
+const THINK_MS = 5 * 60 * 1000; // 考える時間：5分
+// スマホの中だけに保存する値（前の版と同じ鍵を使い続ける）
+const LS = { url: 'tk_gas_url', end: 'tk_timer_end', draft: 'tk_draft', shortcut: 'tk_shortcut' };
+const FB_KIND = { 'よかった点': ['#0e7c86', '#7df9ff'], '改善点': ['#8a6a00', '#ffe66b'], '次の問い': ['#a3167f', '#ffb3ef'] };
+
+// GAS とのやりとり（text/plain で送ると、ブラウザの事前確認が要らない）
+async function api(body) {
+  const url = localStorage.getItem(LS.url);
+  if (!url) throw new Error('設定で GAS の URL を入れてください');
+  const opt = body
+    ? { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), redirect: 'follow' }
+    : { redirect: 'follow' };
+  let j;
+  try { j = await (await fetch(url, opt)).json(); }
+  catch (e) { throw new Error('通信に失敗しました。電波か URL を確かめてください'); }
+  if (!j.success) throw new Error(j.error || '失敗しました');
+  return j;
+}
+
+// 「よかった点［④広さ］：…」の3行を分ける。形が崩れていたら、そのまま1行ずつ出す
+function parseFb(text) {
+  return String(text || '').split('\n').map(s => s.trim()).filter(Boolean).map(line => {
+    const m = line.match(/^(よかった点|改善点|次の問い)\s*[［\[]([^］\]]+)[］\]]\s*[:：]\s*(.+)$/);
+    return m ? { kind: m[1], ruler: m[2], text: m[3] } : { kind: '', ruler: '', text: line };
+  });
+}
+
+const Steps = ({ at }) => html`
+  <div className="steps">
+    ${['お題', '5分思考', '書く', 'AIの評'].map((n, i) => html`
+      <div key=${n} className=${'step' + (i + 1 === at ? ' on' : i + 1 < at ? ' done' : '')}><i></i>${i + 1} ${n}</div>`)}
+  </div>`;
+
+const Stage = ({ children, minH }) => html`
+  <div className="stage">
+    <span className="curtain l"></span>
+    <div className="screen" style=${{ minHeight: minH }}>${children}</div>
+    <span className="curtain r"></span>
+  </div>`;
+
+function App() {
+  const [st, setSt] = useState(null);          // GAS から来た今日の状態
+  const [view, setView] = useState('loading'); // loading / home / timer / write / done / settings / error
+  const [err, setErr] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const [draft, setDraft] = useState(localStorage.getItem(LS.draft) || '');
+  const [busy, setBusy] = useState(false);
+  const [urlInp, setUrlInp] = useState(localStorage.getItem(LS.url) || '');
+  const [scInp, setScInp] = useState(localStorage.getItem(LS.shortcut) ?? '思考シネマ');
+
+  const load = () => {
+    setErr(''); setView('loading');
+    api().then(s => {
+      setSt(s);
+      const end = Number(localStorage.getItem(LS.end)) || 0; // タイマー途中で閉じても続きから
+      setView(s.done && !end ? 'done' : !end ? 'home' : Date.now() < end ? 'timer' : 'write');
+    }).catch(e => { setErr(e.message); setView(localStorage.getItem(LS.url) ? 'error' : 'settings'); });
+  };
+  useEffect(load, []);
+
+  // タイマーを1秒ごとに進め、0になったら書く画面へ
+  useEffect(() => {
+    if (view !== 'timer') return;
+    const tick = () => {
+      setNow(Date.now());
+      if (Date.now() >= Number(localStorage.getItem(LS.end))) setView('write');
+    };
+    const id = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick); // ショートカットから戻ってきたとき
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
+  }, [view]);
+
+  const start = () => {
+    localStorage.setItem(LS.end, String(Date.now() + THINK_MS));
+    setNow(Date.now()); setView('timer');
+    const sc = (localStorage.getItem(LS.shortcut) ?? '思考シネマ').trim();
+    if (sc) location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(sc); // iPhone のタイマーを5分セット
+  };
+  const stop = () => { localStorage.removeItem(LS.end); setErr(''); setView(st && st.done ? 'done' : 'home'); };
+  const edit = v => { setDraft(v); localStorage.setItem(LS.draft, v); }; // 書きかけを失わない
+  const rewrite = () => { edit(st.answer); localStorage.setItem(LS.end, '1'); setView('write'); };
+
+  const submit = () => {
+    if (!draft.trim()) { setErr('メモを入力してください（30点でOK）'); return; }
+    setBusy(true); setErr('');
+    api({ action: 'submit', topicNo: st.topic.no, answer: draft })
+      .then(s => { setSt(s); localStorage.removeItem(LS.end); edit(''); setView('done'); })
+      .catch(e => setErr(e.message + '（入力した内容は残っています）'))
+      .finally(() => setBusy(false));
+  };
+
+  const saveSettings = () => {
+    localStorage.setItem(LS.url, urlInp.trim());
+    localStorage.setItem(LS.shortcut, scInp.trim());
+    load();
+  };
+
+  const left = Math.max(0, Number(localStorage.getItem(LS.end)) - now);
+  const mmss = String(Math.floor(left / 60000)).padStart(2, '0') + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
+  const ring = 628 * (1 - left / THINK_MS);
+  const chip = !st ? '' : view === 'timer' ? '● 上映中' : view === 'write' ? '上映終了！' : st.streak + '日連続上映中';
+  const topicTag = st && `${st.topic.kind || 'お題'} ・ No.${st.topic.no}`;
+
+  const Fb = () => {
+    if (!st || st.fbState === '未設定') return null; // 鍵がないときは FB の枠ごと出さない
+    if (st.fbState !== '済') return html`
+      <div className="box p">
+        <div style=${{ display: 'flex', justifyContent: 'space-between' }}>
+          <span style=${{ fontSize: '13px', fontWeight: 900, color: '#ff4fd8' }}>AIの映画評</span>
+          <span style=${{ fontSize: '12px', color: '#ffb3ef' }}>${st.fbState === '失敗' ? 'うまく届きませんでした' : '準備中…'}</span>
+        </div>
+        <div className="bar" style=${{ width: '90%' }}></div><div className="bar" style=${{ width: '75%' }}></div>
+        <span className="muted" style=${{ textAlign: 'left' }}>次にアプリを開いたときに、もう一度頼みます</span>
+      </div>`;
+    return html`
+      <div className="fb">
+        <h2>AIの映画評</h2>
+        ${parseFb(st.fb).map((r, i) => html`
+          <div key=${i} className="fbrow">
+            ${r.kind && html`<div className="fbhead">
+              <span style=${{ color: FB_KIND[r.kind][0] }}>${r.kind}</span>
+              <span className="pill" style=${{ background: FB_KIND[r.kind][1] }}>${r.ruler}</span>
+            </div>`}
+            <span>${r.text}</span>
+          </div>`)}
+      </div>`;
+  };
+
+  return html`
+    <div className="wrap">
+      <div className="top">
+        <div className="logo">思考シネマ</div>
+        ${chip && html`<div className="chip">${chip}</div>`}
+      </div>
+
+      ${view === 'loading' && html`<p className="muted">上映の準備中…</p>`}
+
+      ${view === 'home' && html`
+        <${Steps} at=${1} />
+        <${Stage} minH="280px">
+          <span className="big" style=${{ fontSize: '40px' }}>5</span>
+          <span className="tag">本日の作品 ・ ${topicTag}</span>
+          <div className="q">${st.topic.text}</div>
+        <//>
+        <div className="beam"></div>
+        <p className="muted">用意するもの：<b className="y">紙とペン</b> ・ 30点でOK</p>
+        <p className="muted">押すと iPhone のタイマーが5分でセットされます。<br/>スマホを伏せて、紙にメモしながら考えます</p>
+        <button className="btn" onClick=${start}>上映開始（5分）</button>`}
+
+      ${view === 'timer' && html`
+        <${Steps} at=${2} />
+        <${Stage} minH="380px">
+          <span className="qs">${st.topic.text}</span>
+          <div style=${{ position: 'relative', width: '200px', height: '200px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <svg width="200" height="200" viewBox="0 0 220 220" style=${{ position: 'absolute', inset: 0 }} aria-hidden="true">
+              <circle cx="110" cy="110" r="100" fill="none" stroke="#ddd5ee" strokeWidth="10" />
+              <circle cx="110" cy="110" r="100" fill="none" stroke="#12071f" strokeWidth="10" strokeDasharray="628"
+                strokeDashoffset=${ring} transform="rotate(-90 110 110)" strokeLinecap="round" />
+            </svg>
+            <span className="big" style=${{ position: 'relative' }}>${mmss}</span>
+          </div>
+          <span className="tag">NOW SHOWING</span>
+        <//>
+        <div className="box y">
+          <span style=${{ fontSize: '13px', lineHeight: 1.6 }}>スマホは伏せて、<b className="y">紙とペンでメモ</b>しながら考える<br/>
+            <span style=${{ color: '#a8a3c7' }}>5分たったら iPhone のタイマーが鳴ります</span></span>
+        </div>
+        <button className="link" onClick=${stop}>途中で退場する（やめる）</button>`}
+
+      ${view === 'write' && html`
+        <${Steps} at=${3} />
+        <${Stage}>
+          <span style=${{ fontSize: '22px', fontWeight: 900, letterSpacing: '.1em' }}>TIME UP</span>
+          <span className="qs">${st.topic.text}</span>
+        <//>
+        <div className="box c">
+          <span style=${{ fontSize: '13px', lineHeight: 1.6 }}>キーボードの<b style=${{ color: '#7df9ff' }}>マイク</b>を押して、紙のメモを読み上げる</span>
+        </div>
+        <label className="lbl" htmlFor="ans">メモを入力（30点でOK）</label>
+        <textarea id="ans" value=${draft} onInput=${e => edit(e.target.value)}
+          placeholder="読み上げた文がここに入ります。あとで手で直してもOK"></textarea>
+        <p className="muted" style=${{ textAlign: 'left' }}>AIに送るので、人の名前・会社名・細かい金額は書かない</p>
+        ${err && html`<p className="err">${err}</p>`}
+        <button className="btn c" disabled=${busy} onClick=${submit}>${busy ? '提出中…（AIが評を書いています）' : '提出して評をもらう'}</button>
+        <button className="link" onClick=${stop}>やめる（入力した内容は残ります）</button>`}
+
+      ${view === 'done' && html`
+        <${Steps} at=${4} />
+        <${Stage}>
+          <span style=${{ fontFamily: "'Hiragino Mincho ProN', serif", fontSize: '38px', fontWeight: 800, letterSpacing: '.2em' }}>終</span>
+          <span style=${{ fontSize: '15px', fontWeight: 900 }}>提出しました。おつかれさま</span>
+          <span className="qs">${st.topic.text}</span>
+        <//>
+        <${Fb} />
+        <details className="box" open=${st.fbState !== '済'}>
+          <summary className="lbl">自分の考えを見る</summary>
+          <div className="answer" style=${{ marginTop: '8px' }}>${st.answer}</div>
+        </details>
+        <p className="muted">次回上映は 明日 0:00 から</p>
+        <button className="btn ghost" onClick=${rewrite}>考えを書き直す</button>`}
+
+      ${view === 'error' && html`
+        <p className="err">${err}</p>
+        <button className="btn ghost" onClick=${load}>もう一度読み込む</button>`}
+
+      ${view === 'settings' && html`
+        <div className="box">
+          <label className="lbl" htmlFor="gas">GAS の URL</label>
+          <input id="gas" value=${urlInp} onInput=${e => setUrlInp(e.target.value)} placeholder="https://script.google.com/macros/s/.../exec" />
+          <span className="muted" style=${{ textAlign: 'left' }}>このスマホの中だけに保存します</span>
+        </div>
+        <div className="box">
+          <label className="lbl y" htmlFor="sc">タイマー用ショートカットの名前</label>
+          <input id="sc" value=${scInp} onInput=${e => setScInp(e.target.value)} />
+          <span className="muted" style=${{ textAlign: 'left' }}>「上映開始」で、この名前のショートカット（5分タイマー）を動かします。空にすると動かしません</span>
+        </div>
+        ${err && html`<p className="err">${err}</p>`}
+        <button className="btn" onClick=${saveSettings}>保存して読み込む</button>`}
+
+      ${view !== 'settings' && view !== 'loading' && view !== 'timer' && html`
+        <button className="link" onClick=${() => { setErr(''); setView('settings'); }}>設定</button>`}
+    </div>`;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+</script>
+</body>
+</html>
