@@ -5,7 +5,8 @@
 // ══════════════════════════════════════════════════════
 //  セットアップは README.md の手順を見る
 //  スクリプト プロパティ：
-//    SPREADSHEET_ID（必須）生活ログのスプシのID
+//    SPREADSHEET_ID（必須）思考DB（思考_お題・思考_ログ）のスプシのID
+//    LIFELOG_ID（任意）生活ログのスプシのID。統合タブの思考_1or0 に 1 を書く。なければ思考DBの中の統合を探す
 //    GEMINI_API_KEY / GEMINI_MODEL（任意）両方あるときだけ FB を作る。なければ FB なしで動く
 // ══════════════════════════════════════════════════════
 
@@ -136,7 +137,8 @@ function logRows_(ss) {
 
 // 統合タブの「思考_1or0」列に 1 を書く。列か今日の行がなければ何もしない（false）
 function markIntegrated_(ss, d) {
-  var s = ss.getSheetByName(T_ALL);
+  var id = PropertiesService.getScriptProperties().getProperty('LIFELOG_ID');
+  var s = (id ? SpreadsheetApp.openById(id) : ss).getSheetByName(T_ALL);
   if (!s || s.getLastRow() < 2) return false;
   var head = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].map(String);
   var c = head.indexOf(COL_ALL), cd = head.indexOf('日付');
