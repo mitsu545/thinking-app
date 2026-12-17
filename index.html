@@ -110,7 +110,7 @@ const Stage = ({ children, minH }) => html`
 
 function App() {
   const [st, setSt] = useState(null);          // GAS から来た今日の状態
-  const [view, setView] = useState('loading'); // loading / home / timer / write / done / settings / error
+  const [view, setView] = useState('loading'); // loading / home / timer / write / done / reviews / settings / error
   const [err, setErr] = useState('');
   const [now, setNow] = useState(Date.now());
   const [draft, setDraft] = useState(localStorage.getItem(LS.draft) || '');
@@ -180,21 +180,25 @@ function App() {
           <span style=${{ fontSize: '12px', color: '#ffb3ef' }}>${st.fbState === '失敗' ? 'うまく届きませんでした' : '準備中…'}</span>
         </div>
         <div className="bar" style=${{ width: '90%' }}></div><div className="bar" style=${{ width: '75%' }}></div>
-        <span className="muted" style=${{ textAlign: 'left' }}>次にアプリを開いたときに、もう一度頼みます</span>
+        <span className="muted" style=${{ textAlign: 'left' }}>${st.fbState === '待ち'
+          ? 'Gemini が評を書いたら、ここと「AI評」ページに出ます'
+          : '次にアプリを開いたときに、もう一度頼みます'}</span>
       </div>`;
     return html`
       <div className="fb">
         <h2>AIの映画評</h2>
-        ${parseFb(st.fb).map((r, i) => html`
+        <${FbRows} text=${st.fb} />
+      </div>`;
+  };
+
+  const FbRows = ({ text }) => parseFb(text).map((r, i) => html`
           <div key=${i} className="fbrow">
             ${r.kind && html`<div className="fbhead">
               <span style=${{ color: FB_KIND[r.kind][0] }}>${r.kind}</span>
               <span className="pill" style=${{ background: FB_KIND[r.kind][1] }}>${r.ruler}</span>
             </div>`}
             <span>${r.text}</span>
-          </div>`)}
-      </div>`;
-  };
+          </div>`);
 
   return html`
     <div className="wrap">
@@ -269,6 +273,18 @@ function App() {
         <p className="muted">次回上映は 明日 0:00 から</p>
         <button className="btn ghost" onClick=${rewrite}>考えを書き直す</button>`}
 
+      ${view === 'reviews' && html`
+        <h2 className="lbl" style=${{ fontSize: '16px' }}>AIの映画評</h2>
+        ${!st.reviews || !st.reviews.length
+          ? html`<p className="muted">まだ評がありません。Gemini のルーティンが書くと、ここに並びます</p>`
+          : st.reviews.map(r => html`
+            <div key=${r.date} className="fb" style=${{ marginBottom: '12px' }}>
+              <span className="tag">${r.date}</span>
+              <span className="qs">${r.topic}</span>
+              <${FbRows} text=${r.fb} />
+            </div>`)}
+        <button className="btn ghost" onClick=${load}>戻る</button>`}
+
       ${view === 'error' && html`
         <p className="err">${err}</p>
         <button className="btn ghost" onClick=${load}>もう一度読み込む</button>`}
@@ -288,7 +304,10 @@ function App() {
         <button className="btn" onClick=${saveSettings}>保存して読み込む</button>`}
 
       ${view !== 'settings' && view !== 'loading' && view !== 'timer' && html`
-        <button className="link" onClick=${() => { setErr(''); setView('settings'); }}>設定</button>`}
+        <div style=${{ display: 'flex', justifyContent: 'center', gap: '24px' }}>
+          ${st && view !== 'reviews' && html`<button className="link" onClick=${() => setView('reviews')}>AI評を見る</button>`}
+          <button className="link" onClick=${() => { setErr(''); setView('settings'); }}>設定</button>
+        </div>`}
     </div>`;
 }
 

@@ -5,7 +5,8 @@
 // ══════════════════════════════════════════════════════
 //  セットアップは README.md の手順を見る
 //  スクリプト プロパティ：
-//    SPREADSHEET_ID（必須）生活ログのスプシのID
+//    SPREADSHEET_ID（必須）思考DB（思考_お題・思考_ログ）のスプシのID
+//    LIFELOG_ID（任意）生活ログのスプシのID。統合タブの思考_1or0 に 1 を書く。なければ思考DBの中の統合を探す
 //    GEMINI_API_KEY / GEMINI_MODEL（任意）両方あるときだけ FB を作る。なければ FB なしで動く
 // ══════════════════════════════════════════════════════
 
@@ -14,6 +15,7 @@ var T_TOPIC = '思考_お題';
 var T_LOG = '思考_ログ';
 var T_ALL = '統合';
 var COL_ALL = '思考_1or0';
+var T_REV = '思考_AI評'; // Gemini のルーティンが1日1行書く（日付・お題・よかった点・改善点・次の問い）
 
 // 最初に1回だけ手で実行：タブを作り、お題100個を入れる（すでにあるタブは触らない）
 function setup() {
@@ -31,7 +33,12 @@ function setup() {
     l.getRange('G:G').setNumberFormat('@');
     l.appendRow(['日付', '提出時刻', 'お題番号', 'お題', '回答', 'FB', 'FB作成時刻', 'FB状態']);
   }
-  Logger.log('OK：' + T_TOPIC + ' と ' + T_LOG + ' を確認しました');
+  if (!ss.getSheetByName(T_REV)) {
+    var r = ss.insertSheet(T_REV);
+    r.getRange('A:A').setNumberFormat('@');
+    r.appendRow(['日付', 'お題', 'よかった点', '改善点', '次の問い']);
+  }
+  Logger.log('OK：' + T_TOPIC + '・' + T_LOG + '・' + T_REV + ' を確認しました');
 }
 
 function doGet() {
@@ -85,14 +92,18 @@ function state_() {
   var mine = logs.filter(function (x) { return x.date === d; })[0];
   var topic = mine ? { no: mine.no, text: mine.topic, kind: (findTopic_(ss, mine.no) || {}).kind || '' }
                    : currentTopic_(ss);
+  var reviews = reviews_(ss);
+  var rev = reviews.filter(function (x) { return x.date === d; })[0];
   return {
     success: true,
     date: d,
     topic: { no: topic.no, text: topic.text, kind: topic.kind },
     done: !!mine,
     answer: mine ? mine.answer : '',
-    fb: mine ? mine.fb : '',
-    fbState: !mine ? '' : fbReady_() ? mine.fbState : '未設定', // 済／失敗／''（まだ）／未設定（鍵なし）
+    fb: rev ? rev.fb : mine ? mine.fb : '',
+    // 済／失敗／''（まだ）／待ち（Gemini のルーティンが書くのを待つ）
+    fbState: !mine ? '' : rev ? '済' : fbReady_() ? mine.fbState : '待ち',
+    reviews: reviews.slice(0, 30),
     streak: streak_(logs.map(function (x) { return x.date; }), d)
   };
 }
@@ -134,9 +145,28 @@ function logRows_(ss) {
   });
 }
 
+// 「思考_AI評」を新しい順に。タブがなければ空
+function reviews_(ss) {
+  var r = ss.getSheetByName(T_REV);
+  if (!r || r.getLastRow() < 2) return [];
+  return r.getRange(2, 1, r.getLastRow() - 1, 5).getValues()
+    .filter(function (v) { return v[0] && (v[2] || v[3] || v[4]); })
+    .map(function (v) { return { date: ymd_(v[0]), topic: String(v[1]), fb: revFb_(v) }; })
+    .reverse();
+}
+
+// C〜E 列を「よかった点［…］：…」の3行にする（見出しが抜けていたら足す）
+function revFb_(v) {
+  return ['よかった点', '改善点', '次の問い'].map(function (k, i) {
+    var t = String(v[i + 2]).trim();
+    return !t ? '' : t.indexOf(k) === 0 ? t : k + t;
+  }).filter(Boolean).join('\n');
+}
+
 // 統合タブの「思考_1or0」列に 1 を書く。列か今日の行がなければ何もしない（false）
 function markIntegrated_(ss, d) {
-  var s = ss.getSheetByName(T_ALL);
+  var id = PropertiesService.getScriptProperties().getProperty('LIFELOG_ID');
+  var s = (id ? SpreadsheetApp.openById(id) : ss).getSheetByName(T_ALL);
   if (!s || s.getLastRow() < 2) return false;
   var head = s.getRange(1, 1, 1, s.getLastColumn()).getValues()[0].map(String);
   var c = head.indexOf(COL_ALL), cd = head.indexOf('日付');
