@@ -128,6 +128,17 @@ function App() {
   };
   useEffect(load, []);
 
+  // 開きっぱなしで日付が変わったら、前に出たときに今日のお題を読み直す（タイマー中・入力中はそのまま）
+  useEffect(() => {
+    if (!st || (view !== 'home' && view !== 'done')) return;
+    const onFront = () => {
+      const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+      if (document.visibilityState === 'visible' && st.date !== today) load();
+    };
+    document.addEventListener('visibilitychange', onFront);
+    return () => document.removeEventListener('visibilitychange', onFront);
+  }, [st, view]);
+
   // タイマーを1秒ごとに進め、0になったら書く画面へ
   useEffect(() => {
     if (view !== 'timer') return;
