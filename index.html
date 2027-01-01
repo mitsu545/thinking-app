@@ -122,7 +122,10 @@ function App() {
     setErr(''); setView('loading');
     api().then(s => {
       setSt(s);
-      const end = Number(localStorage.getItem(LS.end)) || 0; // タイマー途中で閉じても続きから
+      let end = Number(localStorage.getItem(LS.end)) || 0; // タイマー途中で閉じても続きから
+      // 前の日に始めたままのタイマーは使わない（今日のお題は「上映開始」から。書きかけの文は残る）
+      const dayOf = ms => new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10);
+      if (end && !s.done && dayOf(end) < s.date) { localStorage.removeItem(LS.end); end = 0; }
       setView(s.done && !end ? 'done' : !end ? 'home' : Date.now() < end ? 'timer' : 'write');
     }).catch(e => { setErr(e.message); setView(localStorage.getItem(LS.url) ? 'error' : 'settings'); });
   };
