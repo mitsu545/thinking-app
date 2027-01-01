@@ -87,6 +87,36 @@ async function api(body) {
   return j;
 }
 
+// 5分の合図の音。iPhone は「指で押したとき」にしか音の準備ができないので、押した瞬間に用意しておく
+let audio = null;
+function unlockSound() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audio) {
+      audio = new Ctx();
+      const o = audio.createOscillator(), g = audio.createGain(); // 無音を一瞬鳴らして準備する
+      g.gain.value = 0; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.05);
+    }
+    if (audio.state !== 'running') audio.resume().catch(() => {});
+  } catch (e) { /* 音が使えない端末では、画面の TIME UP だけ */ }
+}
+function ringSound() {
+  if (!audio) return;
+  try {
+    if (navigator.audioSession) { // 対応している iPhone では、マナーモードでも鳴るようにする
+      navigator.audioSession.type = 'playback';
+      setTimeout(() => { navigator.audioSession.type = 'auto'; }, 5000);
+    }
+    audio.resume().catch(() => {});
+    for (let i = 0; i < 8; i++) { // ピッ ピッ と約4秒
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.5;
+      o.frequency.value = 880; g.gain.value = 0.5; o.connect(g); g.connect(audio.destination);
+      o.start(t); o.stop(t + 0.3);
+    }
+  } catch (e) { /* 鳴らせなくても画面は進める */ }
+}
+
 // 「よかった点［④広さ］：…」の3行を分ける。形が崩れていたら、そのまま1行ずつ出す
 function parseFb(text) {
   return String(text || '').split('\n').map(s => s.trim()).filter(Boolean).map(line => {
@@ -142,16 +172,43 @@ function App() {
   // タイマーを1秒ごとに進め、0になったら書く画面へ
   useEffect(() => {
     if (view !== 'timer') return;
+    let rung = false;
     const tick = () => {
       setNow(Date.now());
-      if (Date.now() >= Number(localStorage.getItem(LS.end))) setView('write');
+      const end = Number(localStorage.getItem(LS.end));
+      if (Date.now() < end) return;
+      // 目の前で0になったときだけ鳴らす（あとから戻ってきたときは鳴らさない）
+      if (!rung && Date.now() - end < 5000) { rung = true; ringSound(); }
+      setView('write');
     };
     const id = setInterval(tick, 1000);
     document.addEventListener('visibilitychange', tick); // ショートカットから戻ってきたとき
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
   }, [view]);
 
+  // 考えている間は画面が消えないようにする（消えると、アプリの音が鳴らせない）
+  useEffect(() => {
+    if (view !== 'timer') return;
+    let lock = null, left = false;
+    const keep = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (audio) audio.resume().catch(() => {});
+      if (navigator.wakeLock) navigator.wakeLock.request('screen')
+        .then(l => { if (left) l.release().catch(() => {}); else lock = l; }).catch(() => {});
+    };
+    keep();
+    document.addEventListener('visibilitychange', keep);
+    document.addEventListener('pointerdown', unlockSound); // 読み直したあとでも、画面にさわれば音が出る
+    return () => {
+      left = true;
+      document.removeEventListener('visibilitychange', keep);
+      document.removeEventListener('pointerdown', unlockSound);
+      if (lock) lock.release().catch(() => {});
+    };
+  }, [view]);
+
   const start = () => {
+    unlockSound();
     localStorage.setItem(LS.end, String(Date.now() + THINK_MS));
     setNow(Date.now()); setView('timer');
     const sc = (localStorage.getItem(LS.shortcut) ?? '思考シネマ').trim();
@@ -225,7 +282,7 @@ function App() {
         <//>
         <div className="beam"></div>
         <p className="muted">用意するもの：<b className="y">紙とペン</b> ・ 30点でOK</p>
-        <p className="muted">押すと iPhone のタイマーが5分でセットされます。<br/>スマホを伏せて、紙にメモしながら考えます</p>
+        <p className="muted">5分たつと、このアプリが音で知らせます。<br/>画面はつけたまま置いて、紙にメモしながら考えます</p>
         <button className="btn" onClick=${start}>上映開始（5分）</button>`}
 
       ${view === 'timer' && html`
@@ -244,7 +301,7 @@ function App() {
         <//>
         <div className="box y">
           <span style=${{ fontSize: '13px', lineHeight: 1.6 }}>スマホは伏せて、<b className="y">紙とペンでメモ</b>しながら考える<br/>
-            <span style=${{ color: '#a8a3c7' }}>5分たったら iPhone のタイマーが鳴ります</span></span>
+            <span style=${{ color: '#a8a3c7' }}>5分たったら音が鳴ります。画面は自分で消さないでください</span></span>
         </div>
         <button className="link" onClick=${stop}>途中で退場する（やめる）</button>`}
 
@@ -293,7 +350,7 @@ function App() {
         <div className="box">
           <label className="lbl y" htmlFor="sc">タイマー用ショートカットの名前</label>
           <input id="sc" value=${scInp} onInput=${e => setScInp(e.target.value)} />
-          <span className="muted" style=${{ textAlign: 'left' }}>「上映開始」で、この名前のショートカット（5分タイマー）を動かします。空にすると動かしません</span>
+          <span className="muted" style=${{ textAlign: 'left' }}>「上映開始」で、この名前のショートカット（5分タイマー）も動かします。ショートカットを作っていない場合は空にしてください（アプリの音だけで知らせます）</span>
         </div>
         ${err && html`<p className="err">${err}</p>`}
         <button className="btn" onClick=${saveSettings}>保存して読み込む</button>`}
