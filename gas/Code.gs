@@ -93,8 +93,16 @@ function state_() {
     answer: mine ? mine.answer : '',
     fb: mine ? mine.fb : '',
     fbState: !mine ? '' : fbReady_() ? mine.fbState : '未設定', // 済／失敗／''（まだ）／未設定（鍵なし）
+    last: lastFb_(logs, d),
     streak: streak_(logs.map(function (x) { return x.date; }), d)
   };
+}
+
+// 今日より前で、いちばん新しい FB（なければ null）
+function lastFb_(logs, d) {
+  var r = logs.filter(function (x) { return x.date < d && x.fb; })
+              .sort(function (a, b) { return a.date < b.date ? -1 : 1; }).pop();
+  return r ? { date: r.date, topic: r.topic, fb: r.fb } : null;
 }
 
 // 状態が「今日」のお題。なければ次の「未使用」を「今日」にする
