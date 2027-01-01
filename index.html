@@ -245,8 +245,7 @@ function App() {
         <div className="beam"></div>
         <p className="muted">用意するもの：<b className="y">紙とペン</b> ・ 30点でOK</p>
         <p className="muted">押すと iPhone のタイマーが5分でセットされます。<br/>スマホを伏せて、紙にメモしながら考えます</p>
-        <button className="btn" onClick=${start}>上映開始（5分）</button>
-        <${LastFb} />`}
+        <button className="btn" onClick=${start}>上映開始（5分）</button>`}
 
       ${view === 'timer' && html`
         <${Steps} at=${2} />
@@ -300,6 +299,8 @@ function App() {
         </details>
         <p className="muted">次回上映は 明日 0:00 から</p>
         <button className="btn ghost" onClick=${rewrite}>考えを書き直す</button>`}
+
+      ${view === 'home' && html`<${LastFb} />`}
 
       ${view === 'error' && html`
         <p className="err">${err}</p>
